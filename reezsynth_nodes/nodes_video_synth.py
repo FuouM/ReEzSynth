@@ -103,6 +103,7 @@ def build_video_configs(cfg: ReEzVideoSynthConfig, device: str | None, project):
         poisson_maxiter=cfg.poisson_maxiter if cfg.poisson_maxiter > 0 else None,
         poisson_grad_weight_l=cfg.poisson_grad_weight_l,
         poisson_grad_weight_ab=cfg.poisson_grad_weight_ab,
+        keep_keyframes=cfg.keep_keyframes,
         use_taichi_ops=cfg.use_taichi_ops,
         use_forward_warping=cfg.use_forward_warping,
     )
@@ -481,6 +482,11 @@ class ReEzSynthVideoSynthConfig:
                 "search_mode": _combo(SEARCH_MODES, "patchmatch", SEARCH_MODE_TOOLTIP),
                 "multicand_k": _int(3, *MULTICAND_K_RANGE, 1, MULTICAND_TOOLTIP),
                 "precision": _combo(PRECISIONS, "float32", PRECISION_TOOLTIP),
+                "keep_keyframes": _bool(
+                    False,
+                    "Output every keyframe exactly as painted. Off, a keyframe on the "
+                    "first frame is blended with the pass coming back from the next one.",
+                ),
             },
         }
 

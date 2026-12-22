@@ -49,6 +49,7 @@
 - FaceBlit: even `blend_sigma` values, faces at the frame border, mirrored saved appearance guides, and a clear error for Taichi with styles above 1024 px.
 
 ### Added
+- `blending.keep_keyframes` (also in `RunConfig` and the ComfyUI video config): output every keyframe exactly as painted. Off by default, where a keyframe on frame 0 is blended.
 - GPU memory budget: outside ComfyUI, the PyTorch CUDA allocator is capped from the memory free at startup, keeping 1.5 GiB for other applications (`EZSYNTH_GPU_MEMORY_*` overrides).
 - Torch backend picks a memory-bounded patch strategy automatically when full-image patch tensors would not fit the budget (`EZSYNTH_TORCH_PATCH_STRATEGY=auto|materialized|bounded`, `EZSYNTH_TORCH_PATCH_BUDGET_MB`). Stylit/Face Style examples now run in ~2 GiB instead of OOMing above 10 GiB.
 - Library messages go through `logging` (CLIs configure it; `EZSYNTH_LOG_LEVEL` overrides the level).

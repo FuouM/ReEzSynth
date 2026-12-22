@@ -91,6 +91,8 @@ class BlendingConfig(BaseModel):
     poisson_maxiter: int | None = None
     poisson_grad_weight_l: float = 2.5  # Gradient weight for L channel
     poisson_grad_weight_ab: float = 0.5  # Gradient weight for a/b channels
+    # Output every keyframe exactly as painted. Off, a keyframe on frame 0 is blended.
+    keep_keyframes: bool = False
     use_taichi_ops: bool = False
     use_forward_warping: bool = False
 

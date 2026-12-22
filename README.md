@@ -303,6 +303,8 @@ Settings come from a YAML file (defaults in `configs/default.yml`) or from `RunC
 - `seamless`: OpenCV `seamlessClone`; fast.
 - `disabled`: no Poisson fusion; only histogram blending.
 
+`blending.keep_keyframes`: output every keyframe (first, middle, last) exactly as painted. Off by default: a keyframe on frame 0 is then blended with the pass coming back from the next keyframe.
+
 `pipeline`:
 
 - `use_temporal_nnf_propagation`: reuse the previous frame's matches to reduce flicker.

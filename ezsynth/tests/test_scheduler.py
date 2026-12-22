@@ -359,6 +359,42 @@ def test_guides_follow_the_content_away_from_the_keyframe(
         assert np.abs(warped.target[8:16, cols].astype(int) - truth).mean() < 4
 
 
+@pytest.mark.parametrize("keep", [False, True])
+@pytest.mark.parametrize("solver", ["disabled", "lsqr"])
+def test_keep_keyframes_outputs_every_keyframe_as_painted(monkeypatch, keep, solver):
+    rng = np.random.default_rng(0)
+
+    class _FakePassRunner:
+        def __init__(self, *, engine, precompute_state, debug_cfg):
+            pass
+
+        def run(self, *, seq, style_img, is_forward, **kwargs):
+            n = seq.end_frame - seq.start_frame
+            made = [rng.integers(0, 256, (16, 16, 3), dtype=np.uint8) for _ in range(n)]
+            frames = [style_img, *made] if is_forward else [*made, style_img]
+            errors = [rng.random((16, 16), dtype=np.float32) for _ in range(n)]
+            flows = [np.zeros((16, 16, 2), dtype=np.float32)] * n
+            return frames, errors, flows, []
+
+    monkeypatch.setattr("ezsynth.scheduler.SynthesisPassRunner", _FakePassRunner)
+    keyframes = [0, 3, 6]
+    styles = [rng.integers(0, 256, (16, 16, 3), dtype=np.uint8) for _ in keyframes]
+    out = SynthesisScheduler(
+        engine=_FakeEngine(),
+        precompute_state=PrecomputeState(),
+        blending_cfg=BlendingConfig(keep_keyframes=keep, poisson_solver=solver),
+        debug_cfg=DebugConfig(),
+    ).run(
+        content_frames=[np.zeros((16, 16, 3), dtype=np.uint8)] * 7,
+        style_frames=styles,
+        style_indices=keyframes,
+    )
+
+    assert len(out) == 7
+    kept = [np.array_equal(out[i], s) for i, s in zip(keyframes, styles)]
+    assert kept == [keep, True, True]
+
+
 def test_blend_masks_follow_the_content():
     blender = Blender(24, 64, backend="torch", poisson_solver="disabled")
     flow = np.zeros((24, 64, 2), dtype=np.float32)

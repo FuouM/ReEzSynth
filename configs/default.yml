@@ -50,6 +50,7 @@ blending:
   poisson_maxiter: null # Max iterations for iterative solvers (lsqr, lsmr, cg). null means default.
   poisson_grad_weight_l: 2.5 # Gradient weight for the L (lightness) channel during Poisson blending.
   poisson_grad_weight_ab: 0.5 # Gradient weight for the a/b (color) channels.
+  keep_keyframes: false # Output every keyframe exactly as painted. Off, a keyframe on frame 0 is blended.
   use_taichi_ops: false # Use Taichi-accelerated operations for blending if available.
 
 ebsynth_params:
