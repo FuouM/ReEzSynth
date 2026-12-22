@@ -7,10 +7,10 @@ import {
   coordsToRgb,
   DEFAULT_WEIGHTS,
   planSequences,
-  positionalFromFlow,
   pristineCoords,
   synthesisCount,
   synthesizeVideo,
+  warpFloat,
   warpRgb,
 } from "../src/core/ebsynthVideo.ts";
 
@@ -38,7 +38,7 @@ test("warp matches Warp.run_warping", () => {
 
 test("positional guides match PositionalGuide", () => {
   assert.deepEqual([...coordsToRgb(pristineCoords(W, H))], fx.pristine);
-  assert.deepEqual([...positionalFromFlow(pristineCoords(W, H), flow)], fx.posFromFlow);
+  assert.deepEqual([...coordsToRgb(warpFloat(pristineCoords(W, H), 3, flow))], fx.posFromFlow);
 });
 
 // ── Scheduling ────────────────────────────────────────────────────────────────────────────
@@ -92,6 +92,31 @@ test("with flow, passes add positional and warp guides and ask for the right tra
   assert.equal(guides, 4);
   // Reverse pass 1→0 uses flow 0 (0→1); forward pass 1→2→3 uses flows 1 and 2.
   assert.deepEqual(asked, [0, 1, 2]);
+});
+
+test("guides follow the content away from the keyframe", async () => {
+  // Content moves right by 4 px per frame.
+  const [w, h, n, shift] = [64, 4, 5, 4];
+  const flow = { width: w, height: h, data: new Float32Array(w * h * 2) };
+  for (let i = 0; i < w * h; i++) flow.data[2 * i] = shift;
+  const frames = Array.from({ length: n }, (_, t) => {
+    const f = new Uint8Array(w * h * 3);
+    for (let i = 0; i < w * h; i++) f.fill(2 * ((i % w) - shift * t) + 60, 3 * i, 3 * i + 3);
+    return f;
+  });
+  for (const key of [0, n - 1]) {
+    const seen = [];
+    const synth = async (style, g) => (seen.push(g), { image: g[1].target });
+    await synthesizeVideo({ width: w, height: h, frames }, new Map([[key, frames[key]]]), synth, { weights: DEFAULT_WEIGHTS, flow: { forward: async () => flow } });
+    seen.forEach((g, j) => {
+      const target = key === 0 ? j + 1 : n - 2 - j;
+      for (let x = 20; x < 44; x++) {
+        const from = x - shift * (target - key);
+        assert.ok(Math.abs(g[2].target[3 * (w + x)] - g[2].source[3 * (w + from)]) <= 1, `position, frame ${target}`);
+        assert.ok(Math.abs(g[3].target[3 * (w + x)] - frames[target][3 * (w + x)]) <= 1, `warp, frame ${target}`);
+      }
+    });
+  }
 });
 
 test("the warp guide is the previous stylized frame, not the keyframe", async () => {

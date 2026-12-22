@@ -36,6 +36,7 @@
 - The `neuflow` extra is gone: NeuFlow no longer inherits the unused Hugging Face `PyTorchModelHubMixin` (weights always load from `models/neuflow/*.pth`), so `huggingface-hub` is not needed and the ComfyUI video node no longer asks for it.
 
 ### Fixed
+- Positional guide: content keeps the coordinates it had in the keyframe for the whole pass. The forward pass moved the map the wrong way, and both passes restarted it from the keyframe on every frame, so the guide drifted with distance. Blend masks between keyframes also followed the flow the wrong way. The web port and the hole refinement of `warp_video.adaptive` had the same errors.
 - Classic edge guide: strong edges (residual above 127) saturate at white; they wrapped around to dark in `uint8`. The web port follows.
 - Styles stay paired with their own frame when `style_indices` is unsorted or has repeats; a different number of styles and indices raises before any work.
 - `poisson_solver="seamless"` blends in the backward pass; its 0/1 mask was read as 1/255, so it returned the forward frame.

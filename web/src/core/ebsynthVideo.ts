@@ -225,16 +225,6 @@ export function coordsToRgb(coords: Float32Array): Uint8Array {
   return out;
 }
 
-/** PositionalGuide.create_from_flow: the pristine map warped by `flow`, wrapped into 0..1. */
-export function positionalFromFlow(pristine: Float32Array, flow: FlowField): Uint8Array {
-  const warped = warpFloat(pristine, 3, flow);
-  for (let i = 0; i < warped.length; i += 3) {
-    warped[i] = ((warped[i] % 1) + 1) % 1;
-    warped[i + 1] = ((warped[i + 1] % 1) + 1) % 1;
-  }
-  return coordsToRgb(warped);
-}
-
 export function blendByDistance(a: Uint8Array, b: Uint8Array, wa: number): Uint8Array {
   const out = new Uint8Array(a.length);
   const wb = 1 - wa;
@@ -280,6 +270,8 @@ async function runPass(ctx: PassContext, key: number, to: number): Promise<Synth
   const { video, opts } = ctx;
   const out: SynthOutput[] = [];
   let previous = style;
+  // For every pixel, where its content was in the keyframe (PositionalGuide.advance).
+  let keyframeCoords = ctx.pristineCoords;
   for (let source = key; source !== to; source += step) {
     if (opts.signal?.aborted) throw new Cancelled();
     const target = source + step;
@@ -287,13 +279,14 @@ async function runPass(ctx: PassContext, key: number, to: number): Promise<Synth
       { source: ctx.edges(key), target: ctx.edges(target), weight: opts.weights.edge },
       { source: video.frames[key], target: video.frames[target], weight: opts.weights.image },
     ];
-    if (opts.flow && ctx.pristine && ctx.pristineCoords) {
+    if (opts.flow && ctx.pristine && keyframeCoords) {
       // fwd_flows[transition] is the flow between the two frames, from the lower index.
       const transition = step > 0 ? source : target;
       const flow = await opts.flow.forward(transition);
       if (flow.width !== video.width || flow.height !== video.height) throw new Error(`Flow ${transition} is ${flow.width}×${flow.height}, frames are ${video.width}×${video.height}`);
-      // directed_flow = flow * (-step); the positional guide uses the undirected flow.
-      guides.push({ source: ctx.pristine, target: positionalFromFlow(ctx.pristineCoords, flow), weight: opts.weights.pos });
+      // directed_flow = flow * (-step): from the target back to the source frame.
+      keyframeCoords = warpFloat(keyframeCoords, 3, flow, -step);
+      guides.push({ source: ctx.pristine, target: coordsToRgb(keyframeCoords), weight: opts.weights.pos });
       guides.push({ source: style, target: warpRgb(previous, flow, -step), weight: opts.weights.warp });
     }
     const frame = await ctx.synth(style, guides);
@@ -364,8 +357,8 @@ export async function synthesizeVideo(video: Frames, keyframes: Map<number, Uint
       errFwd: f.map((x) => x.error!),
       errBwd: b.map((x) => x.error!),
       first: l + 1,
-      // Warp.run_warping_float_map(prev_mask, flow[m - 1]) in Blender.warp_masks.
-      warpMask: flow ? async (prev, transition) => warpFloat(prev, 1, await flow.forward(transition)) : undefined,
+      // Warp.run_warping_float_map(prev_mask, -flow[m - 1]) in Blender.warp_masks.
+      warpMask: flow ? async (prev, transition) => warpFloat(prev, 1, await flow.forward(transition), -1) : undefined,
       poisson: mode === "poisson" ? (opts.poisson ?? {}) : false,
     });
     blended.forEach((img, j) => put(l + 1 + j, img));

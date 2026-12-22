@@ -146,7 +146,8 @@ def _refine_records_with_imagesynth(
 
         y0, y1, x0, x1 = _padded_bbox_from_mask(k_dilate, hole_pad, hole_min_crop, h, w)
         pristine = pos_guider.get_pristine_guide_uint8()
-        tgt_pos = pos_guider.create_from_flow(f_ak)
+        # f_ak leads from the anchor to this frame: sample back along it.
+        tgt_pos = pos_guider.create_from_flow(-f_ak)
         guides = _build_hole_refine_guides(
             frames[anchor],
             frames[rec["index"]],
