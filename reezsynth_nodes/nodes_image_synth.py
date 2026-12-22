@@ -248,7 +248,7 @@ class ReEzSynthImageSynthConfig:
                     0.0,
                     100.0,
                     0.1,
-                    "Weight of the style image term in the patch cost.",
+                    "Unused by image synthesis; set weights on the guides instead.",
                 ),
                 "uniformity": core["uniformity"],
                 "patch_size": core["patch_size"],

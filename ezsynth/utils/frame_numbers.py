@@ -1,6 +1,7 @@
 """Parse frame indices from filenames; align keyframe files to ordered frame lists."""
 
 import re
+from pathlib import PurePath
 
 
 def extract_frame_number_from_filename(filename: str) -> int | None:
@@ -22,7 +23,9 @@ def extract_frame_number_from_filename(filename: str) -> int | None:
     if match:
         return int(match.group(1))
 
-    return None
+    # Shorter numbering (frame_001.png, 12.jpg): the last number of the stem.
+    numbers = re.findall(r"\d+", PurePath(filename).stem)
+    return int(numbers[-1]) if numbers else None
 
 
 def match_keyframes_to_frames(

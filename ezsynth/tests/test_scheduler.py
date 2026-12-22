@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from ezsynth.config import (
     BlendingConfig,
@@ -12,6 +13,7 @@ from ezsynth.scheduler import SynthesisScheduler
 from ezsynth.utils.sequence_utils import (
     SynthesisSequence,
     create_directional_sequences,
+    create_sequences,
 )
 from ezsynth.utils.warp_utils import Warp
 
@@ -270,3 +272,30 @@ def test_directional_sequences_replace_blend_intervals():
         SynthesisSequence.MODE_FWD,
     ]
     assert [seq.style_indices for seq in sequences] == [[0], [1]]
+
+
+def test_sequences_pair_unsorted_styles_with_their_own_frame():
+    blended = create_sequences(num_frames=12, style_indices=[9, 2, 9])
+
+    assert [(s.start_frame, s.end_frame, s.style_indices) for s in blended] == [
+        (0, 2, [1]),
+        (2, 9, [1, 0]),
+        (9, 11, [0]),
+    ]
+    directional = create_directional_sequences(num_frames=12, style_indices=[9, 2])
+    assert [s.style_indices for s in directional] == [[1], [1], [0]]
+
+
+def test_scheduler_rejects_mismatched_styles_and_indices():
+    scheduler = SynthesisScheduler(
+        engine=_FakeEngine(),
+        precompute_state=PrecomputeState(),
+        blending_cfg=BlendingConfig(),
+        debug_cfg=DebugConfig(),
+    )
+    frame = np.zeros((1, 1, 3), dtype=np.uint8)
+
+    with pytest.raises(ValueError, match="style_indices"):
+        scheduler.run(
+            content_frames=[frame] * 3, style_frames=[frame], style_indices=[0, 2]
+        )

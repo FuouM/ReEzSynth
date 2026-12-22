@@ -17,6 +17,7 @@ Usage:
 
 import argparse
 import logging
+import sys
 
 import torch
 
@@ -162,7 +163,7 @@ def main():
             logger.error(
                 f"Error: No keyframes available for interval {args.keyframe_interval}"
             )
-            return
+            sys.exit(1)
 
         logger.info(
             f"\nUsing keyframes at interval {args.keyframe_interval}: positions {keyframe_indices}"
@@ -188,7 +189,7 @@ def main():
 
     if len(keyframe_indices) == 0:
         logger.error("Error: No keyframes matched to frames")
-        return
+        sys.exit(1)
 
     # Only warn when we have fewer style frames than keyframe positions.
     # Having *more* style frames is fine: we just ignore the extras.
@@ -228,9 +229,15 @@ def main():
         # We have a style frame for every guide frame; select only frames at the
         # computed keyframe positions so that excess style frames are ignored.
         keyframes_to_use = [style_frames[idx] for idx in keyframe_indices]
+    elif not interval_mode:
+        # Use the files matched by frame number: others may lie in between.
+        style_by_name = dict(zip(style_filenames, style_frames))
+        keyframes_to_use = [
+            style_by_name[name] for name in matched_keyframes if name is not None
+        ]
     else:
-        # Fallback: assume style_frames are already ordered to match the
-        # keyframe_indices sequence (original behavior).
+        # Interval mode with only the keyframes: style_frames are ordered like the
+        # keyframe_indices sequence.
         keyframes_to_use = style_frames[: len(keyframe_indices)]
 
     # Interpolate frames

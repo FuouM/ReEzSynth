@@ -133,7 +133,7 @@ function reflect(i: number, n: number): number {
 
 /**
  * Classic edge guide (ezsynth.edge.classic.compute_classic_edge): gray minus its 5x5 Gaussian
- * blur (sigma 6), saturated at 0, plus 128 with uint8 wrap-around exactly as NumPy does.
+ * blur (sigma 6), saturated at 0, plus 128, saturated at 255.
  * Returned as 3-channel RGB.
  */
 export function classicEdge(rgb: Uint8Array, width: number, height: number, size = 5, sigma = 6): Uint8Array {
@@ -155,7 +155,7 @@ export function classicEdge(rgb: Uint8Array, width: number, height: number, size
       }
       const blurred = Math.min(255, Math.max(0, Math.round(acc)));
       const g = gray[y * width + x];
-      const e = (Math.max(0, g - blurred) + 128) & 255;
+      const e = Math.min(255, Math.max(0, g - blurred) + 128);
       const o = (y * width + x) * 3;
       out[o] = out[o + 1] = out[o + 2] = e;
     }

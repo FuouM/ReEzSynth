@@ -83,7 +83,12 @@ def _valid_keyframes(
     num_frames: int,
     style_indices: list[int],
 ) -> list[tuple[int, int]] | None:
-    keyframes = list(enumerate(sorted(set(style_indices))))
+    # ``(style position, frame)`` in frame order. Styles stay paired with their own
+    # frame when the indices are unsorted; the first style of a repeated frame wins.
+    position_by_frame: dict[int, int] = {}
+    for position, frame in enumerate(style_indices):
+        position_by_frame.setdefault(frame, position)
+    keyframes = [(position_by_frame[f], f) for f in sorted(position_by_frame)]
     if not keyframes or keyframes[0][1] < 0 or keyframes[-1][1] >= num_frames:
         logger.warning(
             "Warning: No valid style frames provided or indices out of bounds. Defaulting to a single forward pass."
@@ -98,10 +103,12 @@ def _default_sequence(num_frames: int) -> list[SynthesisSequence]:
 
 def _endpoint_sequences(keyframes: list[tuple[int, int]]) -> list[SynthesisSequence]:
     sequences: list[SynthesisSequence] = []
-    _, first_frame = keyframes[0]
+    first_style_idx, first_frame = keyframes[0]
     if first_frame > 0:
         sequences.append(
-            SynthesisSequence(0, first_frame, SynthesisSequence.MODE_REV, [0])
+            SynthesisSequence(
+                0, first_frame, SynthesisSequence.MODE_REV, [first_style_idx]
+            )
         )
     return sequences
 

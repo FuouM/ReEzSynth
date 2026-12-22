@@ -62,7 +62,8 @@ class Blender:
                 warped_prev_mask = prev_mask
             elif self.use_forward_warping:
                 warped_prev_mask = self.warp.run_forward_warping(
-                    prev_mask,
+                    # Float splat: uint8 output would truncate partial coverage to 0.
+                    prev_mask.astype(np.float32),
                     flows_fwd[i - 1],
                 )
             else:

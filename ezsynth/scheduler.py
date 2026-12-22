@@ -43,6 +43,11 @@ class SynthesisScheduler:
         style_indices: list[int],
         force_directional: bool = False,
     ) -> list[np.ndarray]:
+        if len(style_frames) != len(style_indices):
+            raise ValueError(
+                f"{len(style_frames)} style images for {len(style_indices)} "
+                "style_indices; each style needs its frame index."
+            )
         sequence_builder = (
             create_directional_sequences if force_directional else create_sequences
         )

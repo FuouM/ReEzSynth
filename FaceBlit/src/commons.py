@@ -29,7 +29,9 @@ def alpha_blend(
     # Use PyTorch for blur
     k = max(1, int(sigma))
     a_t = torch.from_numpy(a).permute(2, 0, 1).unsqueeze(0)  # (1, C, H, W)
-    a_t = F.avg_pool2d(a_t, kernel_size=k, stride=1, padding=k // 2)
+    # Pads k - 1 in total, so even kernels keep the image size too.
+    a_t = F.pad(a_t, (k // 2, (k - 1) // 2, k // 2, (k - 1) // 2))
+    a_t = F.avg_pool2d(a_t, kernel_size=k, stride=1)
     a = a_t.squeeze(0).permute(1, 2, 0).numpy()
 
     if a.shape[2] == 1:
@@ -276,8 +278,29 @@ def get_skin_mask(
         face_width,
         min(int(face_width * 0.75), face_contour[0, 1]),
     )
+    # Landmarks can lie outside the frame: keep the part of the forehead inside it.
+    img_h, img_w = image_bgr.shape[:2]
     x, y, w, h = forehead_roi
-    forehead = image_bgr[y : y + h, x : x + w].copy()
+    x_end, y_end = min(x + w, img_w), min(y + h, img_h)
+    x, y = max(x, 0), max(y, 0)
+    w, h = max(x_end - x, 0), max(y_end - y, 0)
+
+    full_mask = np.zeros(image_bgr.shape[:2], dtype=np.float32)
+    if w > 0 and h > 0:
+        forehead = image_bgr[y : y + h, x : x + w]
+        full_mask[y : y + h, x : x + w] = _forehead_skin_mask(forehead, face_width)
+    full_mask = fill_convex_poly(full_mask, face_contour, 1.0)
+    center = tuple(
+        (face_contour[0] + (face_contour[-1] - face_contour[0]) // 2).tolist()
+    )
+    axes = (int(face_width / 2), int(face_width / 2.5))
+    full_mask = draw_ellipse(full_mask, center, axes)
+    return full_mask
+
+
+def _forehead_skin_mask(forehead: np.ndarray, face_width: int) -> np.ndarray:
+    """1 where the chroma is close to one of three samples across the forehead."""
+    h, w = forehead.shape[:2]
     forehead_yuv = bgr_to_yuv(forehead)
 
     sample_points = [
@@ -305,16 +328,7 @@ def get_skin_mask(
             errs = np.sum((samples - pix)[:, 1:] ** 2, axis=1)
             if np.min(errs) < threshold:
                 mask[row, col] = 1.0
-
-    full_mask = np.zeros(image_bgr.shape[:2], dtype=np.float32)
-    full_mask[y : y + h, x : x + w] = mask
-    full_mask = fill_convex_poly(full_mask, face_contour, 1.0)
-    center = tuple(
-        (face_contour[0] + (face_contour[-1] - face_contour[0]) // 2).tolist()
-    )
-    axes = (int(face_width / 2), int(face_width / 2.5))
-    full_mask = draw_ellipse(full_mask, center, axes)
-    return full_mask
+    return mask
 
 
 def gray_hist_matching(input_gray: np.ndarray, ref_gray: np.ndarray) -> np.ndarray:
@@ -351,6 +365,6 @@ def get_head_area_rect(
     y = max(int((higher_y - width / 2.0) - (height * 0.2)), 0)
     max_w = img_size[1] - x
     max_h = img_size[0] - y
-    w = int(min(width * 1.2, max_w))
-    h = int(min(height * 1.4, max_h))
+    w = max(int(min(width * 1.2, max_w)), 0)
+    h = max(int(min(height * 1.4, max_h)), 0)
     return (x, y, w, h)

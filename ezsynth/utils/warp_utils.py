@@ -173,6 +173,8 @@ class PositionalGuide:
             coord_map_warped = self.warp.run_warping(self.pristine_coord_map, flow)
 
         # Apply modulo to wrap coordinates, preventing tiling from out-of-bounds values
-        coord_map_warped[..., :2] = coord_map_warped[..., :2] % 1.0
+        # (on a copy: an identity flow returns the pristine map itself).
+        coord_map_warped = coord_map_warped.copy()
+        coord_map_warped[..., :2] %= 1.0
 
         return (coord_map_warped * 255).clip(0, 255).astype(np.uint8)

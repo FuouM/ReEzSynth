@@ -204,3 +204,53 @@ def test_optical_flow_engine_session_supports_opencv():
         flows = compute(frames)
 
     assert len(flows) == 1
+
+
+def test_caches_are_recomputed_when_their_settings_change(tmp_path, monkeypatch):
+    calls = []
+
+    def _flows(frames, precomputation_cfg):
+        calls.append(precomputation_cfg.opencv_flow_method)
+        flow = np.zeros((3, 3, 2), dtype=np.float32)
+        return [flow], [flow]
+
+    def _edges(frames, edge_method):
+        calls.append(edge_method)
+        return [np.zeros((3, 3, 3), dtype=np.uint8) for _ in frames]
+
+    def _masks(fwd, bwd, **kwargs):
+        calls.append("masks")
+        return [np.zeros((3, 3), np.uint8)], [np.zeros((3, 3), np.uint8)]
+
+    module = "ezsynth.precompute_runner."
+    monkeypatch.setattr(module + "compute_bidirectional_optical_flow_sequence", _flows)
+    monkeypatch.setattr(module + "compute_edge_maps", _edges)
+    monkeypatch.setattr(module + "compute_flow_occlusion_masks", _masks)
+
+    def _run(method, edge):
+        calls.clear()
+        PrecomputeRunner(
+            project_cfg=ProjectConfig(
+                content_dir="content",
+                style_path="style.png",
+                style_indices=[0],
+                output_dir=str(tmp_path / "output"),
+                cache_dir=str(tmp_path / "cache"),
+            ),
+            precomputation_cfg=PrecomputationConfig(
+                flow_engine="OpenCV", opencv_flow_method=method, edge_method=edge
+            ),
+            pipeline_cfg=PipelineConfig(use_flow_occlusion_masks=True),
+            debug_cfg=DebugConfig(),
+            backend="torch",
+        ).run([np.zeros((3, 3, 3), dtype=np.uint8) for _ in range(2)])
+        return list(calls)
+
+    assert _run("DIS", "Classic") == ["DIS", "masks", "Classic"]
+    assert _run("DIS", "Classic") == []
+    assert _run("FARNEBACK", "Classic") == ["FARNEBACK", "masks"]
+    assert _run("FARNEBACK", "PAGE") == ["PAGE"]
+    # Caches of earlier versions have no settings file and are still used.
+    for path in (tmp_path / "cache").rglob("settings.json"):
+        path.unlink()
+    assert _run("DIS", "Classic") == []

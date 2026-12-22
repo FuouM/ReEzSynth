@@ -390,7 +390,8 @@ class ReEzSynthVideoSynthConfig:
                 ),
                 "use_flow_occlusion_masks": _bool(
                     False,
-                    "Mask occluded regions from forward/backward flow consistency.",
+                    "Compute and cache occlusion masks from forward/backward flow "
+                    "consistency. The masks alone do not change the output.",
                 ),
                 "use_forward_warping": _bool(
                     False,
@@ -554,7 +555,8 @@ class ReEzSynthVideoSynth:
                     {
                         "default": "",
                         "tooltip": "Folder to cache optical flow / edges between runs. Empty: "
-                        "temporary. Use one folder per clip (the cache is not keyed by content).",
+                        "temporary. Use one folder per clip: changed flow or edge settings are "
+                        "recomputed, changed frames are not.",
                     },
                 ),
             },

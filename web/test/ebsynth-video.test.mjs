@@ -19,6 +19,14 @@ const { width: W, height: H } = fx;
 const rgb = Uint8Array.from(fx.rgb);
 const flow = { width: W, height: H, data: Float32Array.from(fx.flow) };
 
+test("classic edge saturates at white instead of wrapping", () => {
+  const rgb = new Uint8Array(9 * 9 * 3);
+  rgb.fill(255, (4 * 9 + 4) * 3, (4 * 9 + 4) * 3 + 3);
+  const e = classicEdge(rgb, 9, 9);
+  assert.equal(e[(4 * 9 + 4) * 3], 255);
+  assert.equal(e[0], 128);
+});
+
 test("classic edge matches ezsynth.edge.classic", () => {
   const e = classicEdge(rgb, W, H);
   assert.deepEqual([...e].filter((_, i) => i % 3 === 0), fx.edge);

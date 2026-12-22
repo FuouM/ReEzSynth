@@ -61,7 +61,8 @@ def unpad_gray(gray: np.ndarray, pad: int = PAD_SIZE) -> np.ndarray:
 
 
 def postprocess_pst_page(edge_map: np.ndarray) -> np.ndarray:
-    edge_map = cv2.GaussianBlur(edge_map, (5, 5), 3)
+    # Phycv normalizes by the edge range: a frame without edges comes out as NaN.
+    edge_map = cv2.GaussianBlur(np.nan_to_num(edge_map), (5, 5), 3)
     edge_map = edge_map * 255
     return edge_map.astype(np.uint8)
 

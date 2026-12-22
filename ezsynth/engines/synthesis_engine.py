@@ -113,6 +113,9 @@ class PreparedSynthesisContext:
         self._validate_targets(guides)
         if modulation_map is not None:
             _validate_image_array(modulation_map, "modulation_map")
+            modulation_map = _modulation_per_channel(
+                modulation_map, self.guide_channel_counts
+            )
 
         engine = self.engine
         engine._ensure_rand_states(self.th, self.tw)
@@ -309,6 +312,13 @@ class EbsynthEngine:
             ):
                 max_levels = level + 1
                 break
+        if max_levels == 0:
+            patch_size = self.ebsynth_config.patch_size
+            raise ValueError(
+                f"Images are too small for patch_size={patch_size}: the shortest side of "
+                f"the style and target is {min_dim_start} px, at least "
+                f"{2 * patch_size + 1} px are needed."
+            )
         return min(self.pipeline_config.pyramid_levels, max_levels)
 
     def _run_prepared_context(
@@ -499,6 +509,28 @@ def _validate_image_array(array: np.ndarray, name: str) -> None:
         raise ValueError(f"{name} must have at least one channel.")
     if array.dtype != np.uint8:
         raise ValueError(f"{name} must be uint8, got {array.dtype}.")
+
+
+def _modulation_per_channel(
+    modulation_map: np.ndarray, guide_channel_counts: list[int]
+) -> np.ndarray:
+    """``modulation_map`` with one channel per guide channel, as the kernels index it.
+
+    Accepts one channel (applied to every guide channel), one image matching each
+    guide's channels (repeated per guide), or the full per-channel map.
+    """
+    channels = modulation_map.shape[2]
+    total = sum(guide_channel_counts)
+    if channels == total:
+        return modulation_map
+    if channels == 1:
+        return np.repeat(modulation_map, total, axis=2)
+    if all(count == channels for count in guide_channel_counts):
+        return np.tile(modulation_map, (1, 1, len(guide_channel_counts)))
+    raise ValueError(
+        f"modulation_map has {channels} channels; expected 1 or {total} "
+        f"(guide channels: {guide_channel_counts})."
+    )
 
 
 def _validate_guides(guides: list[GuideObject]) -> None:

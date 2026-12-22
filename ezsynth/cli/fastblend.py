@@ -21,6 +21,7 @@ Usage:
 
 import argparse
 import logging
+import sys
 from pathlib import Path
 
 import torch
@@ -163,7 +164,7 @@ def main():
 
     if len(content_frames) == 0:
         logger.error("Error: No frames to process")
-        return
+        sys.exit(1)
 
     logger.info(f"Processing {len(content_frames)} frames with FastBlend...")
     logger.info("FastBlend Configuration:")
@@ -186,6 +187,7 @@ def main():
     logger.info("\nSaving FastBlend results...")
     save_frames(fastblend_frames, args.output_dir, args.prefix)
 
+    export_failed = False
     if args.export_mp4:
         try:
             if args.mp4_output:
@@ -195,17 +197,21 @@ def main():
                 mp4_path = od.parent / f"{od.name}.mp4"
             export_frames_to_browser_h264_mp4(fastblend_frames, mp4_path, args.mp4_fps)
         except FileNotFoundError as e:
+            export_failed = True
             logger.error(f"\n[ERROR] {e}")
             if "ffmpeg" not in str(e).lower():
                 logger.error(
                     "Please check --output_dir, --mp4-output, and related paths."
                 )
         except Exception as e:
+            export_failed = True
             logger.exception(f"\n[ERROR] MP4 export failed: {e}")
 
     logger.info("\nFastBlend processing complete!")
     logger.info(f"Results saved to: {args.output_dir}")
     logger.info(f"Total frames processed: {len(fastblend_frames)}")
+    if export_failed:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

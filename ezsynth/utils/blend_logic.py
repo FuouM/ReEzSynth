@@ -30,6 +30,9 @@ def seamless_clone_blending(frame_fwd, frame_bwd, mask):
     # seamlessClone requires a single-channel mask
     if len(mask.shape) > 2:
         mask = cv2.cvtColor(mask, cv2.COLOR_BGR2GRAY)
+    # It scales the source gradients by mask / 255 and overwrites the mask, so pass a
+    # fresh 0/255 one (selection masks are 0/1).
+    mask = np.where(mask > 0, 255, 0).astype(np.uint8)
 
     # Find bounding box of the mask to get a center point
     contours, _ = cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)

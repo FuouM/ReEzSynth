@@ -20,7 +20,12 @@ import scipy.sparse.linalg
 
 def extract(root: pathlib.Path, path: str, names: set[str]) -> str:
     src = (root / path).read_text()
-    nodes = [n for n in ast.parse(src).body if getattr(n, "name", None) in names]
+    nodes = [
+        n
+        for n in ast.parse(src).body
+        if getattr(n, "name", None) in names
+        or (isinstance(n, ast.Assign) and getattr(n.targets[0], "id", None) in names)
+    ]
     return "\n\n".join(ast.get_source_segment(src, n) or "" for n in nodes)
 
 
@@ -69,7 +74,12 @@ def main() -> None:
     # Pass blending (blend_logic.hist_blender + poisson_fusion_cpu), on smooth images so
     # gradients are meaningful.
     ns2: dict = {"np": np, "cv2": cv2, "time": __import__("time"), "logger": _Log()}
-    blend_names = {"hist_blender", "construct_A_cpu", "poisson_fusion_cpu"}
+    blend_names = {
+        "SCIPY_SOLVERS",
+        "hist_blender",
+        "construct_A_cpu",
+        "poisson_fusion_cpu",
+    }
     exec(
         "from __future__ import annotations\n"
         + extract(root, "ezsynth/utils/blend_logic.py", blend_names),

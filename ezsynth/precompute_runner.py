@@ -21,9 +21,11 @@ from .utils.feature_utils import generate_tracked_features, render_gaussian_guid
 from .utils.io_utils import load_frames_from_dir, write_image
 from .utils.occlusion import compute_flow_occlusion_masks, mask_to_bgr
 from .utils.pipeline_utils import (
+    cache_settings_match,
     has_exact_cache_files,
     load_cached_arrays,
     save_array_cache,
+    save_cache_settings,
     save_edge_map_cache,
 )
 from .utils.viz_utils import flow_to_image
@@ -57,7 +59,7 @@ class PrecomputeRunner:
             self._compute_optical_flow(content_frames)
 
         if self.uses_flow_occlusion():
-            self._compute_occlusion_masks()
+            self._compute_occlusion_masks(content_frames)
 
         self._compute_edge_maps(content_frames)
 
@@ -102,6 +104,7 @@ class PrecomputeRunner:
             compute_fn=compute_optical_flow_sequence,
             save_fn=save_array_cache,
             compute_kwargs={"precomputation_cfg": self.precomputation_cfg},
+            cache_settings=self._flow_cache_settings(content_frames),
         )
 
         if self.debug_cfg.save_flow_viz and self.state.fwd_flows:
@@ -123,6 +126,7 @@ class PrecomputeRunner:
             compute_fn=compute_backward_optical_flow_sequence,
             save_fn=save_array_cache,
             compute_kwargs={"precomputation_cfg": self.precomputation_cfg},
+            cache_settings=self._flow_cache_settings(content_frames),
         )
 
         if self.debug_cfg.save_flow_viz and self.state.bwd_flows:
@@ -133,13 +137,11 @@ class PrecomputeRunner:
     ) -> None:
         cache_root = Path(self.project_cfg.cache_dir)
         num_expected = len(content_frames) - 1
-        fwd_cache_ready = has_exact_cache_files(
-            cache_root / "flow", "npy", num_expected
-        )
-        bwd_cache_ready = has_exact_cache_files(
-            cache_root / "flow_bwd",
-            "npy",
-            num_expected,
+        settings = self._flow_cache_settings(content_frames)
+        fwd_cache_ready, bwd_cache_ready = (
+            has_exact_cache_files(cache_root / name, "npy", num_expected)
+            and cache_settings_match(cache_root / name, settings)
+            for name in ("flow", "flow_bwd")
         )
 
         if self.project_cfg.force_recompute_flow or (
@@ -153,6 +155,8 @@ class PrecomputeRunner:
             )
             save_array_cache(self.state.fwd_flows, cache_root / "flow")
             save_array_cache(self.state.bwd_flows, cache_root / "flow_bwd")
+            save_cache_settings(cache_root / "flow", settings)
+            save_cache_settings(cache_root / "flow_bwd", settings)
             if self.debug_cfg.save_flow_viz and self.state.fwd_flows:
                 self._save_flow_visualizations(self.state.fwd_flows, subdir="fwd")
             if self.debug_cfg.save_flow_viz and self.state.bwd_flows:
@@ -161,9 +165,11 @@ class PrecomputeRunner:
             self._compute_optical_flow(content_frames)
             self._compute_backward_optical_flow(content_frames)
 
-    def _compute_occlusion_masks(self) -> None:
+    def _compute_occlusion_masks(self, content_frames: list[np.ndarray]) -> None:
         num_expected = len(self.state.fwd_flows)
         cache_root = Path(self.project_cfg.cache_dir) / self._occlusion_cache_key()
+        # The masks derive from the flows: other flow settings make them stale.
+        settings = self._flow_cache_settings(content_frames)
         fwd_dir = cache_root / "occlusion_fwd"
         bwd_dir = cache_root / "occlusion_bwd"
 
@@ -171,6 +177,7 @@ class PrecomputeRunner:
             not self.project_cfg.force_recompute_flow
             and has_exact_cache_files(fwd_dir, "npy", num_expected)
             and has_exact_cache_files(bwd_dir, "npy", num_expected)
+            and cache_settings_match(cache_root, settings)
         )
         if can_load:
             self.state.fwd_occlusion_masks = load_cached_arrays(fwd_dir)
@@ -189,6 +196,7 @@ class PrecomputeRunner:
             )
             save_array_cache(self.state.fwd_occlusion_masks, fwd_dir)
             save_array_cache(self.state.bwd_occlusion_masks, bwd_dir)
+            save_cache_settings(cache_root, settings)
 
         if self.debug_cfg.save_occlusion_debug:
             self._save_occlusion_debug()
@@ -206,7 +214,24 @@ class PrecomputeRunner:
             compute_fn=compute_edge_maps,
             save_fn=save_edge_map_cache,
             compute_kwargs={"edge_method": self.precomputation_cfg.edge_method},
+            cache_settings={
+                "edge_method": self.precomputation_cfg.edge_method,
+                "frame_size": list(content_frames[0].shape[:2]),
+            },
         )
+
+    def _flow_cache_settings(self, content_frames: list[np.ndarray]) -> dict:
+        """The settings cached flows depend on (not the frames' content)."""
+        cfg = self.precomputation_cfg
+        model = {
+            "OpenCV": cfg.opencv_flow_method,
+            "TorchVision": cfg.torchvision_flow_model,
+        }.get(cfg.flow_engine, cfg.flow_model)
+        return {
+            "flow_engine": cfg.flow_engine,
+            "model": model,
+            "frame_size": list(content_frames[0].shape[:2]),
+        }
 
     def _flow_viz_output_dir(self) -> Path:
         p = Path(self.debug_cfg.flow_viz_dir)

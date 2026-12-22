@@ -28,7 +28,7 @@ class InterpolationModeRunner:
         return weight_l, weight_r
 
     def get_task_group(self, index_style, n):
-        """Group interpolation tasks by segments between keyframes."""
+        """Group the non-keyframe frames by segment, as (left, frame, right) tasks."""
         task_group = []
         index_style = sorted(index_style)
 
@@ -42,13 +42,13 @@ class InterpolationModeRunner:
         # Handle frames between keyframes
         for l, r in itertools.pairwise(index_style):
             tasks = []
-            for m in range(l, r):
+            for m in range(l + 1, r):
                 tasks.append((l, m, r))
             task_group.append(tasks)
 
         # Handle frames after last keyframe
         tasks = []
-        for m in range(index_style[-1], n):
+        for m in range(index_style[-1] + 1, n):
             tasks.append((index_style[-1], m, index_style[-1]))
         task_group.append(tasks)
 

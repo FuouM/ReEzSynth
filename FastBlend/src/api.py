@@ -6,6 +6,7 @@ FastBlend smooths temporal inconsistencies in frame-by-frame stylization results
 """
 
 from collections.abc import Callable
+from dataclasses import replace
 
 import numpy as np
 
@@ -34,7 +35,8 @@ def smooth_video(
         batch_size: Batch size for processing. Uses default if None.
         progress_callback: Optional callback function called with (current_frame, total_frames)
         backend: Backend to use ("auto", "cuda", "cupy", "taichi", "wgpu")
-        config: Optional FastBlendConfig. If provided, other parameters are ignored.
+        config: Optional FastBlendConfig. If provided, the other settings are ignored,
+            except a ``backend`` other than "auto".
 
     Returns:
         List of smoothed frames as numpy arrays (H, W, 3) uint8
@@ -170,7 +172,8 @@ def interpolate_video(
         batch_size: Batch size for processing. Uses default if None.
         progress_callback: Optional callback function called with (current_frame, total_frames)
         backend: Backend to use ("auto", "cuda", "cupy", "taichi", "wgpu"). Default: "auto"
-        config: Optional FastBlendConfig. If provided, other parameters are ignored.
+        config: Optional FastBlendConfig. If provided, the other settings are ignored,
+            except a ``backend`` other than "auto".
 
     Returns:
         List of interpolated frames as numpy arrays (H, W, 3) uint8
@@ -223,7 +226,9 @@ def interpolate_video(
         if batch_size is not None:
             config.batch_size = batch_size
 
-    config.backend = backend
+    if backend != "auto":
+        # An explicit backend wins over the config's, without changing the caller's config.
+        config = replace(config, backend=backend)
 
     engine = FastBlendEngine()
     return engine.interpolate_keyframes(

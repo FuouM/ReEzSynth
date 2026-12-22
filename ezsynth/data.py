@@ -42,10 +42,12 @@ class ProjectData:
         logger.info(f"  - Style: {self.style_paths}")
         logger.info(f"  - Output: {self.output_dir}")
         logger.info(f"  - Cache: {self.cache_dir}")
-        if self.mask_dir:
-            logger.info(f"  - Masks: {self.mask_dir}")
-        if self.modulation_dir:
-            logger.info(f"  - Modulations: {self.modulation_dir}")
+        for name in ("mask_dir", "modulation_dir"):
+            if getattr(self, name):
+                logger.warning(
+                    f"  - {name} is set, but the pipeline does not use it: "
+                    f"{getattr(self, name)}"
+                )
 
         self._content_frames: list[np.ndarray] | None = None
         self._style_frames: list[np.ndarray] | None = None

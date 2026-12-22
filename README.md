@@ -116,7 +116,7 @@ With `wgpu` the video pipeline's flow warping, forward splatting, histogram blen
 
 ### `cuda` / `cpu` native extension
 
-The `ebsynth_torch` C++/CUDA extension (`ezsynth/kernels/synth/cuda_src/`) is JIT-compiled the first time the `cuda` or `cpu` backend is used, then cached by PyTorch. The build needs `ninja` (`uv sync --extra cuda`).
+The `ebsynth_torch` C++/CUDA extension (`ezsynth/kernels/synth/cuda_src/`) is JIT-compiled the first time the `cuda` backend is used, then cached by PyTorch. It also runs on the CPU: `device: cpu` in the config, or `run_img_synth.py --backend cpu`. The build needs `ninja` (`uv sync --extra cuda`).
 
 - **Compiler**: C++20 (Visual Studio 2022 "Desktop development with C++" on Windows, GCC 10+ on Linux).
 - **CUDA kernels**: CUDA Toolkit 12.4 or newer. The `.cu` files include no PyTorch headers and compile as C++17.
