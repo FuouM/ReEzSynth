@@ -47,6 +47,7 @@ class RunConfig:
     # Blending params
     poisson_solver: str = "lsqr"
     poisson_maxiter: int | None = None
+    keep_keyframes: bool = False
     # Pipeline params
     alpha: float = 0.75
     use_temporal_nnf_propagation: bool = True
@@ -141,6 +142,7 @@ class Ezsynth:
             blending=BlendingConfig(
                 poisson_solver=config.poisson_solver,
                 poisson_maxiter=config.poisson_maxiter,
+                keep_keyframes=config.keep_keyframes,
                 use_taichi_ops=config.use_taichi_ops,
             ),
             ebsynth_params=_ebsynth_params(config),

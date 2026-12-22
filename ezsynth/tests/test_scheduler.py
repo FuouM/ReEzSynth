@@ -1,3 +1,4 @@
+import cv2
 import numpy as np
 import pytest
 
@@ -10,6 +11,7 @@ from ezsynth.config import (
 from ezsynth.engines.pass_runner import SynthesisPassRunner
 from ezsynth.precompute import PrecomputeState
 from ezsynth.scheduler import SynthesisScheduler
+from ezsynth.utils.blend_utils import Blender
 from ezsynth.utils.sequence_utils import (
     SynthesisSequence,
     create_directional_sequences,
@@ -299,3 +301,108 @@ def test_scheduler_rejects_mismatched_styles_and_indices():
         scheduler.run(
             content_frames=[frame] * 3, style_frames=[frame], style_indices=[0, 2]
         )
+
+
+@pytest.mark.parametrize("is_forward", [True, False])
+@pytest.mark.parametrize("splat", [False, True])
+def test_guides_follow_the_content_away_from_the_keyframe(
+    monkeypatch, is_forward, splat
+):
+    """Checked against where a panning image's content really is, not flow signs."""
+    if splat:
+        pytest.importorskip("taichi")
+    shift, n, height, width = 5, 5, 24, 96
+    rng = np.random.default_rng(0)
+    wide = cv2.GaussianBlur(
+        rng.integers(0, 256, (height, width + shift * n, 3), dtype=np.uint8), (0, 0), 3
+    )
+    # Content moves right by ``shift`` pixels per frame.
+    frames = [wide[:, shift * (n - i) :][:, :width].copy() for i in range(n)]
+    flow = np.zeros((height, width, 2), dtype=np.float32)
+    flow[..., 0] = shift
+
+    class _Context:
+        def __init__(self, engine, style_img, guides):
+            self.engine = engine
+
+        def run_frame(self, guides, **kwargs):
+            return self.engine.run(None, guides)
+
+    monkeypatch.setattr(
+        "ezsynth.engines.pass_runner.PreparedSynthesisContext", _Context
+    )
+    engine = _FakeEngine(PipelineConfig(use_forward_warping=splat))
+    if splat:
+        engine.ebsynth_config = EbsynthParamsConfig(backend="taichi")
+    runner = SynthesisPassRunner(
+        engine=engine,
+        precompute_state=PrecomputeState(fwd_flows=[flow] * (n - 1), edge_maps=frames),
+        debug_cfg=DebugConfig(),
+    )
+    key = 0 if is_forward else n - 1
+    runner.run(
+        seq=SynthesisSequence(0, n - 1, SynthesisSequence.MODE_BLN, [0, 1]),
+        style_img=frames[key],
+        is_forward=is_forward,
+        content_frames=frames,
+    )
+
+    # Columns whose content is on screen in every frame.
+    cols = np.arange(shift * n, width - shift * n)
+    order = range(1, n) if is_forward else range(n - 2, -1, -1)
+    for target, call in zip(order, engine.calls):
+        _, _, position, warped = call["guides"]
+        in_keyframe = cols - shift * (target - key)
+        want = position.keyframe[8:16, in_keyframe].astype(int)
+        assert np.abs(position.target[8:16, cols].astype(int) - want).max() <= 3
+        truth = frames[target][8:16, cols].astype(int)
+        assert np.abs(warped.target[8:16, cols].astype(int) - truth).mean() < 4
+
+
+@pytest.mark.parametrize("keep", [False, True])
+@pytest.mark.parametrize("solver", ["disabled", "lsqr"])
+def test_keep_keyframes_outputs_every_keyframe_as_painted(monkeypatch, keep, solver):
+    rng = np.random.default_rng(0)
+
+    class _FakePassRunner:
+        def __init__(self, *, engine, precompute_state, debug_cfg):
+            pass
+
+        def run(self, *, seq, style_img, is_forward, **kwargs):
+            n = seq.end_frame - seq.start_frame
+            made = [rng.integers(0, 256, (16, 16, 3), dtype=np.uint8) for _ in range(n)]
+            frames = [style_img, *made] if is_forward else [*made, style_img]
+            errors = [rng.random((16, 16), dtype=np.float32) for _ in range(n)]
+            flows = [np.zeros((16, 16, 2), dtype=np.float32)] * n
+            return frames, errors, flows, []
+
+    monkeypatch.setattr("ezsynth.scheduler.SynthesisPassRunner", _FakePassRunner)
+    keyframes = [0, 3, 6]
+    styles = [rng.integers(0, 256, (16, 16, 3), dtype=np.uint8) for _ in keyframes]
+    out = SynthesisScheduler(
+        engine=_FakeEngine(),
+        precompute_state=PrecomputeState(),
+        blending_cfg=BlendingConfig(keep_keyframes=keep, poisson_solver=solver),
+        debug_cfg=DebugConfig(),
+    ).run(
+        content_frames=[np.zeros((16, 16, 3), dtype=np.uint8)] * 7,
+        style_frames=styles,
+        style_indices=keyframes,
+    )
+
+    assert len(out) == 7
+    kept = [np.array_equal(out[i], s) for i, s in zip(keyframes, styles)]
+    assert kept == [keep, True, True]
+
+
+def test_blend_masks_follow_the_content():
+    blender = Blender(24, 64, backend="torch", poisson_solver="disabled")
+    flow = np.zeros((24, 64, 2), dtype=np.float32)
+    flow[..., 0] = 6
+    masks = [np.zeros((24, 64), dtype=np.uint8) for _ in range(4)]
+    masks[0][8:16, 10:20] = 1
+
+    warped = blender.warp_masks([flow] * 3, masks)
+
+    for i, mask in enumerate(warped):
+        np.testing.assert_array_equal(mask, np.roll(masks[0], 6 * i, axis=1))

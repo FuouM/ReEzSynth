@@ -67,9 +67,10 @@ class Blender:
                     flows_fwd[i - 1],
                 )
             else:
+                # flows_fwd[i - 1] leads to this frame: sample back along it.
                 warped_prev_mask = self.warp.run_warping_float_map(
                     prev_mask,
-                    flows_fwd[i - 1],
+                    -flows_fwd[i - 1],
                 )
 
             final_mask = np.where(

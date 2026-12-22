@@ -68,6 +68,7 @@ class SynthesisPassRunner:
         h, w, _ = content_frames[0].shape
         warp, nnf_warp, pos_guider = self._warp_tools(h, w)
         source_pos_guide = pos_guider.get_pristine_guide_uint8()
+        keyframe_coords = pos_guider.pristine_coord_map
 
         previous_nnf = None
         use_propagation = self.engine.pipeline_config.use_temporal_nnf_propagation
@@ -81,6 +82,7 @@ class SynthesisPassRunner:
             target_idx = source_idx + step
             transition_idx = source_idx if is_forward else target_idx
             flow = self.precompute_state.fwd_flows[transition_idx]
+            # Target -> source flow, for backward warps onto the target frame.
             directed_flow = flow * (-step)
             occlusion_masks = (
                 self.precompute_state.fwd_occlusion_masks
@@ -94,6 +96,7 @@ class SynthesisPassRunner:
             if collect_intermediates:
                 flows_used_in_pass.append(flow)
 
+            # Source -> target flow, for forward splats.
             s2t_flow = flow if is_forward else -flow
             previous_stylized_frame = stylized_frames[-1]
             if pipeline_config.use_forward_warping:
@@ -106,9 +109,11 @@ class SynthesisPassRunner:
                     previous_stylized_frame,
                     directed_flow,
                 )
-            current_target_pos_guide = pos_guider.create_from_flow(
-                s2t_flow if pipeline_config.use_forward_warping else flow
+            keyframe_coords = pos_guider.advance(
+                keyframe_coords,
+                s2t_flow if pipeline_config.use_forward_warping else directed_flow,
             )
+            current_target_pos_guide = pos_guider.to_guide(keyframe_coords)
 
             guides = self._prepare_guides_for_frame(
                 keyframe_idx=keyframe_idx,

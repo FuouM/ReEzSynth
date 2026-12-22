@@ -101,3 +101,4 @@ class ReEzVideoSynthConfig:
     sparse_anchor_weight: float = 50.0
     use_optimization: bool = True
     save_flow_viz: bool = False
+    keep_keyframes: bool = False

@@ -135,7 +135,11 @@ def _is_identity_flow(flow: np.ndarray, height: int, width: int) -> bool:
 
 
 class PositionalGuide:
-    """A stateless factory for creating positional guides."""
+    """Positional guides: for every pixel, where its content was in the keyframe.
+
+    The keyframe's own guide is the pristine map; a pass carries that map along with
+    ``advance`` so that content keeps the coordinates it had in the keyframe.
+    """
 
     def __init__(
         self,
@@ -157,24 +161,23 @@ class PositionalGuide:
 
     def get_pristine_guide_uint8(self) -> np.ndarray:
         """Returns the pristine guide as a uint8 image for ebsynth."""
-        return (self.pristine_coord_map * 255).astype(np.uint8)
+        return self.to_guide(self.pristine_coord_map)
 
-    def create_from_flow(self, flow: np.ndarray) -> np.ndarray:
-        """
-        Creates a new target positional guide by warping the pristine map.
-        Returns a uint8 image for ebsynth.
+    def advance(self, coord_map: np.ndarray, flow: np.ndarray) -> np.ndarray:
+        """Carry ``coord_map`` (keyframe coordinates per pixel) over to the next frame.
+
+        ``flow`` points the way ``Warp`` reads it: from the new frame back to the
+        previous one for backward warping (``-fwd_flow`` when walking forward), along
+        the motion for forward splatting.
         """
         if self.use_forward_warp:
-            coord_map_warped = self.warp.run_forward_warping(
-                self.pristine_coord_map,
-                flow,
-            )
-        else:
-            coord_map_warped = self.warp.run_warping(self.pristine_coord_map, flow)
+            return self.warp.run_forward_warping(coord_map, flow)
+        return self.warp.run_warping(coord_map, flow)
 
-        # Apply modulo to wrap coordinates, preventing tiling from out-of-bounds values
-        # (on a copy: an identity flow returns the pristine map itself).
-        coord_map_warped = coord_map_warped.copy()
-        coord_map_warped[..., :2] %= 1.0
+    def to_guide(self, coord_map: np.ndarray) -> np.ndarray:
+        """``coord_map`` as a uint8 image for ebsynth."""
+        return (np.clip(coord_map, 0.0, 1.0) * 255).astype(np.uint8)
 
-        return (coord_map_warped * 255).clip(0, 255).astype(np.uint8)
+    def create_from_flow(self, flow: np.ndarray) -> np.ndarray:
+        """Target positional guide one flow away from the keyframe (see ``advance``)."""
+        return self.to_guide(self.advance(self.pristine_coord_map, flow))

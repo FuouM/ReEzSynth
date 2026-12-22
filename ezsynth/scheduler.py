@@ -121,7 +121,7 @@ class SynthesisScheduler:
             h,
             w,
             backend=self.engine.ebsynth_config.backend,
-            **self.blending_cfg.model_dump(),
+            **self.blending_cfg.model_dump(exclude={"keep_keyframes"}),
         )
         blended_frames = blender.run(
             fwd_frames=fwd_frames,
@@ -130,4 +130,7 @@ class SynthesisScheduler:
             bwd_errors=bwd_err,
             fwd_flows=fwd_flows_used,
         )
+        # Passes start with their keyframe as painted; only the left one was blended.
+        if self.blending_cfg.keep_keyframes:
+            blended_frames[0] = fwd_frames[0]
         return [*blended_frames, bwd_frames[-1]]
