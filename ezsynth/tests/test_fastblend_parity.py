@@ -7,6 +7,8 @@ import torch
 
 from ezsynth.kernels import fastblend
 from ezsynth.tests.engines import engine_params
+from FastBlend.src.api import create_config, interpolate_video
+from FastBlend.src.balanced_runner import FrameCache
 
 ENGINES = engine_params("cuda", "cupy", "taichi", "wgpu")
 # Engines with a single-level ``PatchMatcher`` (cuda/cupy/taichi kernels + core.py).
@@ -127,3 +129,41 @@ def test_estimate_nnf_keeps_coordinates_in_bounds(engine):
     assert nnf_new.shape == nnf.shape and style.shape == source.shape
     assert int(nnf_new[..., 0].min()) >= 0 and int(nnf_new[..., 0].max()) < H
     assert int(nnf_new[..., 1].min()) >= 0 and int(nnf_new[..., 1].max()) < W
+
+
+@pytest.mark.parametrize("engine", ENGINES)
+def test_pyramid_matcher_rejects_images_below_the_patch_size(engine):
+    with pytest.raises(ValueError, match="too small"):
+        fastblend.build_pyramid_matcher(engine, 20, 20, 3, 15, num_iter=5)
+
+
+def test_frame_cache_keeps_the_frames_of_a_batch():
+    frames = [np.full((64, 64, 3), i, dtype=np.float32) for i in range(6)]
+    cache = FrameCache(frames, torch.device("cpu"), max_size_mb=0.1)  # two frames
+
+    for batch in ([0, 1], [1, 2, 3], [0, 0, 5], [5, 1]):
+        values = cache.get_batch(batch)[:, 0, 0, 0].tolist()
+        assert values == batch
+    assert len(cache.cache) == len(cache.lru) == 2
+
+
+@pytest.mark.parametrize("engine", engine_params("taichi", "wgpu"))
+def test_interpolation_leaves_keyframes_and_config_alone(engine):
+    rng = np.random.default_rng(0)
+    guides = [rng.integers(0, 255, (64, 64, 3), dtype=np.uint8) for _ in range(6)]
+    keys = [guides[1] // 2, guides[4] // 2]
+    config = create_config(minimum_patch_size=5, num_iter=2, backend=engine)
+    progress = []
+
+    frames = interpolate_video(
+        guides,
+        keys,
+        [1, 4],
+        config=config,
+        progress_callback=lambda done, total: progress.append((done, total)),
+    )
+
+    assert config.backend == engine
+    np.testing.assert_array_equal(frames[1], keys[0])
+    np.testing.assert_array_equal(frames[4], keys[1])
+    assert progress == [(i, 4) for i in range(1, 5)]

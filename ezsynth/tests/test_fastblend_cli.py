@@ -1,3 +1,4 @@
+import cv2
 import numpy as np
 
 from ezsynth.utils.fastblend_cli import (
@@ -48,3 +49,37 @@ def test_interpolate_frames_handles_single_and_full_coverage_without_engine():
 
     assert single == [frame_b, frame_b]
     assert full == [frame_a, frame_b]
+
+
+def test_short_frame_numbers_match():
+    frames = [f"frame_{i:03d}.png" for i in range(12)]
+    _, indices = match_keyframes_to_frames(frames, ["style2_004.png", "11.jpg"])
+
+    assert indices == [4, 11]
+    assert extract_frame_number_from_filename("cover.png") is None
+
+
+def test_interpolate_cli_uses_the_matched_keyframe_files(tmp_path, monkeypatch):
+    from ezsynth.cli import fastblend_interpolate as cli
+
+    def _write(folder, numbers):
+        (tmp_path / folder).mkdir()
+        for n in numbers:
+            image = np.full((4, 4, 3), n, dtype=np.uint8)
+            cv2.imwrite(str(tmp_path / folder / f"{n:05d}.png"), image)
+
+    _write("frames", [10, 11, 12, 13])
+    _write("keys", [5, 10, 13])  # 5 belongs to no frame
+    seen = {}
+
+    def _interpolate(frames, keyframes, indices, config):
+        seen.update(keys=[int(k[0, 0, 0]) for k in keyframes], indices=indices)
+        return frames
+
+    monkeypatch.setattr(cli, "interpolate_frames", _interpolate)
+    argv = ["x", "--frames_dir", str(tmp_path / "frames"), "--keyframes_dir"]
+    argv += [str(tmp_path / "keys"), "--output_dir", str(tmp_path / "out")]
+    monkeypatch.setattr("sys.argv", argv)
+    cli.main()
+
+    assert seen == {"keys": [10, 13], "indices": [0, 3]}

@@ -13,8 +13,8 @@ logger = logging.getLogger(__name__)
 INSTALL_HINT = (
     "The 'wgpu' backend needs the ezsynth-wgpu package. Install the wheel for your OS "
     "from https://github.com/FuouM/ReEzSynth/releases with `pip install <wheel>`, or "
-    "build it from the repository with `pip install ./rust/ezsynth-wgpu` / "
-    "`uv sync --extra wgpu` (requires a Rust toolchain)."
+    "build it from the repository with `pip install ./rust/ezsynth-wgpu` "
+    "(requires a Rust toolchain)."
 )
 
 _SYNTHESIZER = None

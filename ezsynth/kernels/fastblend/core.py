@@ -340,6 +340,11 @@ class PyramidPatchMatcherCore(ABC):
         self.pyramid_level = int(
             np.log2(min(image_height, image_width) / maximum_patch_size)
         )
+        if self.pyramid_level < 1:
+            raise ValueError(
+                f"{image_height}x{image_width} is too small for a "
+                f"{maximum_patch_size}x{maximum_patch_size} patch pyramid"
+            )
         self.pyramid_heights: list[int] = []
         self.pyramid_widths: list[int] = []
         self.patch_matchers: list[FaceBlitPatchMatcherCore] = []

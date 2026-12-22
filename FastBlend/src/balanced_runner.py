@@ -58,19 +58,21 @@ class FrameCache:
         """
         Get a batch of frames as a single GPU tensor (B, H, W, C).
         """
-        # Identify missing frames
-        missing = [idx for idx in indices if idx not in self.cache]
+        requested = set(indices)
+        missing = [idx for idx in dict.fromkeys(indices) if idx not in self.cache]
 
         # Ensure space
         needed_mb = len(missing) * self.frame_size_mb
         current_mb = len(self.cache) * self.frame_size_mb
 
-        while current_mb + needed_mb > self.max_size_mb and self.lru:
-            # Evict LRU
-            evict_idx = self.lru.pop(0)
-            if evict_idx in self.cache:
-                del self.cache[evict_idx]
-                current_mb -= self.frame_size_mb
+        # Evict least recently used frames, never one this batch needs: a batch larger
+        # than the budget exceeds it.
+        for evict_idx in [idx for idx in self.lru if idx not in requested]:
+            if current_mb + needed_mb <= self.max_size_mb:
+                break
+            self.lru.remove(evict_idx)
+            del self.cache[evict_idx]
+            current_mb -= self.frame_size_mb
 
         # Load missing
         for idx in missing:

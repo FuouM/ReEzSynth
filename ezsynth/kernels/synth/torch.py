@@ -76,8 +76,8 @@ class Backend:
     ):
         self.ebsynth_config = ebsynth_config
         self.pipeline_config = pipeline_config
-        self.device = get_auto_torch_device()
-        if self.device == "cuda":
+        self.device = ebsynth_config.device or get_auto_torch_device()
+        if torch.device(self.device).type == "cuda":
             torch.set_float32_matmul_precision("high")
         self.search_mode = SEARCH_MODE_BY_NAME[ebsynth_config.search_mode]
         self.patch_dtype = PATCH_DTYPES[ebsynth_config.precision]

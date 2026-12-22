@@ -47,6 +47,8 @@ def run_faceblit(
     target_img = cv2.imread(target_path)
     target_stem = Path(target_path).stem
     target_landmarks = detect_landmarks(target_img, landmark_backend, predictor, device)
+    if target_landmarks is None:
+        raise ValueError(f"No face detected in target image {target_path}.")
     input_target = FaceBlitInput_Target(target_img, target_landmarks)
 
     # Style input

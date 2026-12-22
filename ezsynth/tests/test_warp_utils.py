@@ -2,6 +2,8 @@ import cv2
 import numpy as np
 import pytest
 
+from ezsynth.tests.engines import engine_params
+from ezsynth.utils.blend_logic import seamless_clone_blending
 from ezsynth.utils.blend_utils import Blender
 from ezsynth.utils.warp_utils import PositionalGuide, Warp
 
@@ -75,3 +77,42 @@ def test_blender_uses_forward_warping_for_mask_propagation(monkeypatch):
 
     assert len(warped) == 2
     assert len(calls) == 1
+
+
+def test_positional_guide_is_not_changed_by_an_identity_flow():
+    guide = PositionalGuide(4, 5)
+    before = guide.pristine_coord_map.copy()
+
+    guide.create_from_flow(np.zeros((4, 5, 2), dtype=np.float32))
+
+    np.testing.assert_array_equal(guide.pristine_coord_map, before)
+
+
+@pytest.mark.parametrize("backend", engine_params("taichi", "wgpu"))
+def test_forward_warped_blend_masks_keep_their_area(backend):
+    blender = Blender(
+        32, 32, use_forward_warping=True, backend=backend, poisson_solver="disabled"
+    )
+    flow = np.zeros((32, 32, 2), dtype=np.float32)
+    flow[..., 0] = 3.3
+    masks = [np.zeros((32, 32), dtype=np.uint8) for _ in range(4)]
+    masks[0][8:16, 8:16] = 1
+
+    warped = blender.warp_masks([flow] * 3, masks)
+
+    assert [int(m.sum()) for m in warped] == [64] * 4
+
+
+def test_seamless_clone_takes_binary_masks():
+    rng = np.random.default_rng(0)
+    noise = rng.integers(0, 256, (64, 64, 3), dtype=np.uint8)
+    source = cv2.GaussianBlur(noise, (5, 5), 0)
+    target = np.full((64, 64, 3), 120, dtype=np.uint8)
+    mask = np.zeros((64, 64), dtype=np.uint8)
+    mask[16:48, 16:48] = 1
+
+    out = seamless_clone_blending(target, source, mask)
+
+    inside = np.s_[20:44, 20:44]
+    assert out[inside].std() > 0.8 * source[inside].std()
+    assert set(np.unique(mask)) == {0, 1}

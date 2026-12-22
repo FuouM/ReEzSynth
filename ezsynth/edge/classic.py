@@ -17,5 +17,5 @@ def compute_classic_edge(
     gray = cv2.cvtColor(bgr, cv2.COLOR_BGR2GRAY)
     blurred = cv2.filter2D(gray, -1, kernel)
     edge_map = cv2.subtract(gray, blurred)
-    edge_map = np.clip(edge_map + 128, 0, 255)
-    return edge_map.astype(np.uint8)
+    # Saturating: residuals above 127 stay white instead of wrapping around in uint8.
+    return cv2.add(edge_map, np.full_like(edge_map, 128))

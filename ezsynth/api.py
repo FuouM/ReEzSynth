@@ -94,8 +94,8 @@ class Ezsynth:
             style_indices (List[int]): List of frame indices to apply the styles to.
             output_dir (Optional[str]): Directory to save the final frames. If None, a temporary directory is used and frames are not saved.
             cache_dir (Optional[str]): Directory for caching computations. If None, a temporary directory is used.
-            mask_dir (Optional[str]): Path to the directory with mask frames.
-            modulation_dir (Optional[str]): Path to the directory with modulation frames.
+            mask_dir (Optional[str]): Not used by the pipeline (a warning is logged).
+            modulation_dir (Optional[str]): Not used by the pipeline (a warning is logged).
             config (RunConfig): An object containing detailed synthesis parameters.
             edge_method (str): The edge detection algorithm to use ('Classic', 'PAGE', 'PST').
             flow_engine (str): The optical flow engine to use ('RAFT', 'NeuFlow').

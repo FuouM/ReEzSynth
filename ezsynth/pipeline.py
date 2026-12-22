@@ -38,6 +38,12 @@ class SynthesisPipeline:
         logger.info("Loading project data for pipeline...")
         content_frames = self.data.get_content_frames()
         style_frames = self.data.get_style_frames()
+        if len(style_frames) != len(cfg.project.style_indices):
+            raise ValueError(
+                f"{len(style_frames)} style images for "
+                f"{len(cfg.project.style_indices)} style_indices; each style needs "
+                "its frame index."
+            )
         use_pseudo_endpoint_styles = cfg.pipeline.use_pseudo_endpoint_styles
 
         precompute_state = PrecomputeRunner(

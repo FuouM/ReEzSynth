@@ -1,3 +1,4 @@
+import json
 import logging
 from pathlib import Path
 
@@ -7,6 +8,8 @@ from tqdm import tqdm
 from .io_utils import write_image
 
 logger = logging.getLogger(__name__)
+
+CACHE_SETTINGS_FILE = "settings.json"
 
 
 def expected_cache_paths(
@@ -24,6 +27,28 @@ def has_exact_cache_files(cache_dir: Path, extension: str, num_expected: int) ->
     expected = expected_cache_paths(cache_dir, extension, num_expected)
     actual = sorted(cache_dir.glob(f"*.{extension}"))
     return actual == expected and all(path.is_file() for path in expected)
+
+
+def cache_settings_match(cache_dir: Path, settings: dict | None) -> bool:
+    """False when the cache was written with other ``settings``.
+
+    Caches without a settings file (written by earlier versions) count as matching.
+    """
+    path = cache_dir / CACHE_SETTINGS_FILE
+    if settings is None or not path.is_file():
+        return True
+    try:
+        return json.loads(path.read_text(encoding="utf-8")) == settings
+    except ValueError:
+        return False
+
+
+def save_cache_settings(cache_dir: Path, settings: dict | None) -> None:
+    """Record the ``settings`` a cache was computed with."""
+    if settings is not None:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        path = cache_dir / CACHE_SETTINGS_FILE
+        path.write_text(json.dumps(settings, sort_keys=True), encoding="utf-8")
 
 
 def _clear_cache_files(cache_dir: Path, extension: str) -> None:

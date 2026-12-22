@@ -14,6 +14,8 @@ def read_image_pil(path: PathLike, convert="RGB") -> np.ndarray:
     """Read image using PIL and return as BGR numpy array (OpenCV format)."""
     img = Image.open(path).convert(convert)
     arr = np.array(img)
+    if arr.ndim == 2:
+        return arr
     # Convert RGB to BGR for consistency with OpenCV
     return arr[..., ::-1].copy()
 
@@ -23,9 +25,9 @@ def normalize_landmarks(landmarks: Sequence[tuple[int, int]]) -> list[tuple[int,
 
 
 def write_image_pil(path: PathLike, image: np.ndarray) -> None:
-    """Write BGR numpy array as image using PIL."""
+    """Write a BGR or grayscale numpy array as image using PIL."""
     # Convert BGR to RGB
-    rgb = image[..., ::-1]
+    rgb = image[..., ::-1] if image.ndim == 3 else image
     img = Image.fromarray(rgb)
     img.save(path)
 

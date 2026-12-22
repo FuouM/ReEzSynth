@@ -16,6 +16,12 @@ def compute_lut_taichi(
 ):
     ensure_ti_init(device)
     h_s, w_s = style_app_guide.shape[:2]
+    if max(h_s, w_s) > 1024:
+        raise ValueError(
+            f"The FaceBlit 'taichi' backend takes style images up to 1024x1024 "
+            f"(10-bit LUT coordinates), got {w_s}x{h_s}; resize the style or use "
+            "backend='torch'."
+        )
     # Using 31-bit packing: (cost << 20) | (sx << 10) | sy
     # Init with large cost (2047 << 20) to fit in signed int32
     k_inf_packed = 2047 << 20
